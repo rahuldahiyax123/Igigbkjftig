@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { createClient } from '@supabase/supabase-js';
+import { getPagination, paginate } from './pagination.js';
 
 const app = express();
 app.use(cors({ origin: '*' }));
@@ -133,6 +134,11 @@ app.get('/playlists', async (req, res) => {
 
 // 2. PUBLIC API: FETCH ALL TRACKS (Optimized parallel fetching)
 app.get('/songs', async (req, res) => {
+  const pagination = getPagination(req.query);
+  if (pagination.error) {
+    return res.status(400).json({ error: pagination.error });
+  }
+
   try {
     const accounts = getSupabaseClients();
     const songPromises = [];
@@ -208,8 +214,14 @@ app.get('/songs', async (req, res) => {
     }
 
     const results = await Promise.all(songPromises);
+    const songs = results.flat();
     res.setHeader('Content-Type', 'application/json');
-    res.status(200).json(results.flat());
+    if (!pagination.enabled) {
+      return res.status(200).json(songs);
+    }
+
+    const paginatedSongs = paginate(songs, pagination.page, pagination.limit);
+    res.status(200).json(paginatedSongs);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch tracks' });
   }
